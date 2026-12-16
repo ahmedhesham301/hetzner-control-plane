@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 
+	"github.com/ahmedhesham301/hetzner-control-plane/modules/builders"
 	"github.com/ahmedhesham301/hetzner-control-plane/modules/hetzner"
 	"github.com/ahmedhesham301/hetzner-control-plane/modules/model"
 
@@ -49,24 +50,16 @@ func ScaleUp(ops ScaleOps, amount int, source string) error {
 	if err != nil {
 		return err
 	}
-	var networks []*hcloud.Network
-	if template.Networks != nil {
-		for _, v := range template.Networks {
-			networks = append(networks, &hcloud.Network{ID: v})
-		}
-	}
 
-	var SSHKeys []*hcloud.SSHKey
-	for _, v := range template.SSHKeys {
-		SSHKeys = append(SSHKeys, &hcloud.SSHKey{ID: v})
-	}
-
-	var firewalls []*hcloud.ServerCreateFirewall
-	if template.Firewalls != nil {
-		for _, v := range template.Firewalls {
-			firewalls = append(firewalls, &hcloud.ServerCreateFirewall{Firewall: hcloud.Firewall{ID: v}})
-		}
-	}
+	createBuilder := builders.NewServerCreateBuilder().
+		AddNetworks(template.Networks...).
+		AddSSHKeys(template.SSHKeys...).
+		AddFirewalls(template.Firewalls...).
+		ServerType(group.ServerType).
+		Image(template.ImageId).
+		UserData(template.CloudConfig).
+		EnableIPv4(*template.PublicIPv4).
+		EnableIPv6(*template.PublicIPv6)
 
 	for i := 0; i < amount; i++ {
 		if group.DesiredSize >= group.MaxSize {
@@ -77,17 +70,11 @@ func ScaleUp(ops ScaleOps, amount int, source string) error {
 			return err
 		}
 
-		res, _, err := hetzner.HClient.Server.Create(context.Background(), hcloud.ServerCreateOpts{
-			Name:       addRandomLetters(group.Name),
-			ServerType: &hcloud.ServerType{Name: group.ServerType},
-			Image:      &hcloud.Image{ID: template.ImageId},
-			Location:   &hcloud.Location{ID: *whereToScale},
-			Networks:   networks,
-			UserData:   template.CloudConfig,
-			SSHKeys:    SSHKeys,
-			PublicNet:  &hcloud.ServerCreatePublicNet{EnableIPv4: *template.PublicIPv4, EnableIPv6: *template.PublicIPv6},
-			Firewalls:  firewalls,
-		})
+		opts, err := createBuilder.Name(addRandomLetters(group.Name)).LocationID(*whereToScale).Build()
+		if err != nil {
+			return err
+		}
+		res, _, err := hetzner.HClient.Server.Create(context.Background(), *opts)
 		if err != nil {
 			return err
 		}

@@ -6,7 +6,10 @@ import (
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
 )
 
-var ErrLocationRequired = errors.New("location is required")
+var (
+	ErrLocationRequired = errors.New("location is required")
+	ErrNetworkRequired  = errors.New("must provide a private network or enable public ip")
+)
 
 type ServerCreateBuilder struct {
 	opts hcloud.ServerCreateOpts
@@ -32,8 +35,13 @@ func (b *ServerCreateBuilder) Build() (*hcloud.ServerCreateOpts, error) {
 	if err != nil {
 		return nil, err
 	}
-	if b.opts.Location == nil {
+
+	if b.opts.Location == nil || (b.opts.Location.Name == "" && b.opts.Location.ID == 0) {
 		return nil, ErrLocationRequired
+	}
+
+	if !b.opts.PublicNet.EnableIPv4 && !b.opts.PublicNet.EnableIPv6 && !(b.opts.Networks != nil && b.opts.Networks[0].ID != 0) {
+		return nil, ErrNetworkRequired
 	}
 	return &b.opts, nil
 }
@@ -110,5 +118,9 @@ func (b *ServerCreateBuilder) EnableIPv4(enabled bool) *ServerCreateBuilder {
 }
 func (b *ServerCreateBuilder) EnableIPv6(enabled bool) *ServerCreateBuilder {
 	b.opts.PublicNet.EnableIPv6 = enabled
+	return b
+}
+func (b *ServerCreateBuilder) LocationID(id int64) *ServerCreateBuilder {
+	b.opts.Location = &hcloud.Location{ID: id}
 	return b
 }
