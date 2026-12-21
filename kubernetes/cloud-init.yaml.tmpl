@@ -1,0 +1,31 @@
+#cloud-config
+hostname: {{ .HostName }}
+package_update: true
+package_upgrade: true
+runcmd:
+  - |
+    curl -sfL https://get.k3s.io | \
+      INSTALL_K3S_EXEC="{{ if or .IsFirstMaster .IsOtherMaster }}server{{ else }}agent{{ end }}" sh -s - \
+      --token "{{ .Token }}" \
+      {{- if .IsFirstMaster }}
+      --cluster-init
+      {{- else }}
+      --server "{{ .ServerURL }}"
+      {{- end }}
+  - |
+    {{ if .IsFirstMaster }}
+    timeout 300 sh -c '
+      until k3s kubectl wait \
+        --for=condition=Ready \
+        "node/$(hostname)" \
+        --timeout=5s 2>/dev/null; do
+        echo "Waiting for master node to become Ready..."
+        sleep 2
+      done
+    ' || {
+      echo "Master node failed to become Ready within 5 minutes"
+      exit 1
+    }
+
+    echo "Node is Ready!"
+    {{ end }}

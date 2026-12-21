@@ -208,3 +208,13 @@ services:
     restart: unless-stopped
     ports:
       - 2000:8080
+
+
+  rustfs:
+    image: rustfs/rustfs:1.0.7-glibc
+    restart: unless-stopped
+    ports:
+      - 9000:9000
+      - 9001:9001
+    volumes:
+      - rustfs_data:/data
